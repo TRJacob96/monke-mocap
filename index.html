@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monke Mocap — Gorilla Tag VR motion capture</title>
+<style>
+  :root{--bg:#0d141a;--panel:#141f28;--line:#27394a;--txt:#e6eef4;--dim:#8ea6b6;--acc:#7dffb0;--red:#ff453a}
+  *{box-sizing:border-box} html,body{margin:0;height:100%;background:#0d141a;color:var(--txt);font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}
+  #stage{position:fixed;inset:0} #stage canvas{display:block;width:100%;height:100%}
+  #loading{position:fixed;inset:0;background:#0d141a;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;z-index:50;transition:opacity .5s}
+  #loading.done{opacity:0;pointer-events:none}
+  #loading h1{margin:0;font-size:34px;letter-spacing:.04em} #loading .bar{width:min(360px,70vw);height:8px;border-radius:4px;background:#1c2a36;overflow:hidden}
+  #loadbar{height:100%;width:0;background:var(--acc);transition:width .2s} #loadmsg{color:var(--dim)}
+  #hud{position:fixed;top:12px;left:12px;display:flex;gap:10px;align-items:center;z-index:10;flex-wrap:wrap}
+  #hud .brand{font-weight:800;letter-spacing:.06em;padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+  #status{padding:8px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-weight:700;min-width:110px;text-align:center}
+  #status.recording,#status.countdown{background:#4a1612;border-color:var(--red);color:#ffb4ae}
+  #status.playing{background:#12381f;border-color:#32d74b;color:#9cf0b0}
+  #fpsRead{color:var(--dim);font-size:12px}
+  button,select{font:inherit;color:var(--txt);background:#1d2d3a;border:1px solid var(--line);border-radius:9px;padding:8px 12px;cursor:pointer}
+  button:hover:not(:disabled){background:#27465c} button:disabled{opacity:.4;cursor:default}
+  button.pri{background:#1f5a3c;border-color:#2e8a5c} button.dng{color:#ff9d96} button.on{background:var(--red);border-color:var(--red)}
+  #btnVR{background:var(--acc);color:#05220f;font-weight:800;border:0;padding:10px 16px}
+  #side{position:fixed;top:12px;right:12px;bottom:12px;width:340px;background:rgba(20,31,40,.94);border:1px solid var(--line);border-radius:14px;padding:14px;overflow:auto;z-index:10;display:flex;flex-direction:column;gap:12px}
+  #side h2{margin:0 0 6px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .row>*{flex:1}
+  label.f{display:flex;flex-direction:column;gap:4px;color:var(--dim);font-size:12px} label.f input[type=range]{width:100%}
+  label.chk{display:flex;gap:6px;align-items:center;color:var(--dim)} input[type=color]{width:100%;height:32px;border:1px solid var(--line);border-radius:8px;background:none;padding:2px}
+  #scrub{width:100%}
+  .take{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;cursor:pointer}
+  .take.sel{border-color:var(--acc);background:#16282d} .take .tn{display:flex;flex-direction:column;margin-bottom:6px}
+  .take .tn span{color:var(--dim);font-size:12px} .take .ta{display:flex;gap:6px} .take button{padding:5px 9px;font-size:12px}
+  .empty{color:var(--dim);padding:6px 2px}
+  details{border:1px solid var(--line);border-radius:10px;padding:8px 10px} summary{cursor:pointer;font-weight:600}
+  details p,details li{color:var(--dim);margin:6px 0} details ul{padding-left:18px;margin:6px 0}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);background:#10202b;border:1px solid var(--acc);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;z-index:40;pointer-events:none}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  #tip{position:fixed;left:12px;bottom:12px;color:var(--dim);font-size:12px;background:rgba(13,20,26,.7);padding:6px 10px;border-radius:8px;z-index:5}
+  body.invr #side,body.invr #hud,body.invr #tip{display:none}
+  @media (max-width:760px){#side{top:auto;height:46vh;width:auto;left:12px}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="loading"><h1>🦍 MONKE MOCAP</h1><div class="bar"><div id="loadbar"></div></div><div id="loadmsg">Starting…</div></div>
+<div id="hud"><span class="brand">🦍 MONKE MOCAP</span><span id="status">Idle</span><button id="btnVR" disabled>Checking VR…</button><span id="fpsRead"></span></div>
+<div id="tip">Desktop preview: drag = orbit · wheel = zoom · WASD = move · R = record · P = play · G = toggle demo swing</div>
+<aside id="side">
+  <section>
+    <h2>Record</h2>
+    <div class="row"><button id="btnRec">● Record (R)</button><button id="btnPlay" disabled>▶ Play (P)</button></div>
+    <div class="row" style="margin-top:8px"><input type="range" id="scrub" min="0" max="1" step="0.001" value="0" disabled><button id="btnStopPlay" style="flex:0 0 auto">Live</button></div>
+  </section>
+  <section><h2>Takes</h2><div id="takes"></div></section>
+  <section>
+    <h2>Avatar & world</h2>
+    <label class="f">Locomotion<select id="mode"></select></label>
+    <label class="f" style="margin-top:8px">Spawn point<select id="spawn"></select></label>
+    <label class="f" style="margin-top:8px">Rig scale <span id="scaleV"></span><input type="range" id="scale" min="0.35" max="1.2" step="0.01"></label>
+    <div class="row" style="margin-top:8px"><label class="f">Fur colour<input type="color" id="color"></label><label class="f">Capture FPS<select id="fps"><option>24</option><option>30</option><option>60</option></select></label></div>
+    <div class="row" style="margin-top:8px"><button id="btnFit">Auto-fit (T-pose)</button><button id="btnMonitor">Monitor: off</button></div>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="demo" checked> Demo arm swing (desktop)</label>
+    <label class="chk"><input type="checkbox" id="face"> Face the camera (desktop)</label>
+  </section>
+  <details><summary>Hand rotation trim</summary>
+    <p>If the gorilla's wrists look twisted in VR, trim them here (applies to both hands, saved).</p>
+    <label class="f">X <span id="hxv"></span><input type="range" id="hx" min="-180" max="180" step="5"></label>
+    <label class="f">Y <span id="hyv"></span><input type="range" id="hy" min="-180" max="180" step="5"></label>
+    <label class="f">Z <span id="hzv"></span><input type="range" id="hz" min="-180" max="180" step="5"></label>
+  </details>
+  <details open><summary>VR controls</summary><ul>
+    <li><b>A</b> (right) – record / stop (3 s countdown)</li>
+    <li><b>B</b> (right) – open / close menu (point + trigger)</li>
+    <li><b>X</b> (left) – play / pause selected take</li>
+    <li><b>Y</b> (left) – cycle Monke / Walk / Fly</li>
+    <li>Monke: touch a surface with a hand and push to move. Walk/Fly: left stick, right stick snap-turn</li>
+    <li>Both stick-clicks – respawn</li>
+  </ul></details>
+  <details><summary>Using the .glb in Prisma 3D</summary><p>Export a take, then in Prisma 3D import the .glb. The file contains the gorilla mesh, its skeleton and one animation clip (bone rotations + torso motion), so it plays on the rig as recorded.</p></details>
+</aside>
+<div id="toast"></div>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh.js"}}</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
