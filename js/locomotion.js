@@ -60,7 +60,7 @@ export class Locomotion {
       const right = new Vector3(1, 0, 0).applyQuaternion(inp.headQuat);
       const up = xr ? -R.sy : ((inp.sim.keys.has('Space') ? 1 : 0) - (inp.sim.keys.has('ShiftLeft') ? 1 : 0));
       const v = fwd.multiplyScalar(-mv.z).add(right.multiplyScalar(mv.x));
-      v.y += (xr ? -up : up) * 0.9;
+      v.y += up * 0.9;
       d.position.addScaledVector(v, sp * dt);
       this.vel.set(0, 0, 0);
       this.handWorld.L.copy(handRaw.L).addScaledVector(v, sp * dt); this.handWorld.R.copy(handRaw.R).addScaledVector(v, sp * dt);

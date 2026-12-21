@@ -1,0 +1,4 @@
+quest-app/.godot/
+quest-app/android/build/
+quest-app/android/.build_version.bak
+*.import
